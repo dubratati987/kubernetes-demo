@@ -1,0 +1,20 @@
+1. docker compose up --build
+
+2. minikube start
+
+3. kubectl get nodes
+
+4. kubectl cluster-info
+
+5. kubectl apply -f k8s/
+
+
+6. kubectl get pods -w
+7. kubectl get services
+
+8. minikube service <service name>
+    example
+        minikube service devops-kubernetes-api-service
+
+
+9.

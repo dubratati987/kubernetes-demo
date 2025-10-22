@@ -1,10 +1,48 @@
+Kubernetes(k8s) [open source orchestrator platform]
+----------------
+1. Run app accross multiple nodes
+2. Scale replicas up & down based on demand
+3. Restart unhealthy containers automatically
+4. Distribute traffic across replicas
+5. Roll out update without downtime
+
+
+Job
+----
+
+Schedule
+Scale
+Self Heal
+Load balances container
+
+
+Kubernetes Cluster
+-------------------
+
+Control Plane        +       Worker Nodes
+
+1. API Server                PODs
+2. Scheduler
+3. Kubelets
+
+
+Kind => Run kubernetes cluster inside a docker container
+K3S => Lightweight K8s distribution
+
+
+
+
+
+
+=============================================
 1. docker compose up --build
 
 2. minikube start
 
 3. kubectl get nodes
 
-4. kubectl cluster-info
+4. To get info about control pane
+    kubectl cluster-info
 
 5. kubectl apply -f k8s/
 
@@ -13,8 +51,157 @@
 7. kubectl get services
 
 8. minikube service <service name>
+
     example
-        minikube service devops-kubernetes-api-service
+        kubectl get svc
+        minikube service kubernetes-demo-api-service
 
 
-9.
+9. To stop minikube 
+    minikube stop
+
+
+====================================================
+
+To delete deployment
+  kubectl delete deployment kubernetes-demo-api
+    kubectl apply -f src/k8s/deployment.yaml
+
+    Delete deployments
+    ------------------
+    kubectl get deployments
+    kubectl delete deployment kubernetes-demo-api
+
+    Delete services
+    ----------------
+    kubectl get svc
+    kubectl delete svc devops-kubernetes-api-service
+
+
+============================================
+
+
+Then verify step-by-step:
+----------------------
+
+1. Check Pods
+
+    kubectl get pods -l app=devops-kubernetes-api
+
+    Expect 2 pods in Running state.
+
+2. Check Service
+
+    kubectl get svc devops-kubernetes-api-service
+
+
+    Confirm it shows a NodePort, e.g. 3000:30996/TCP.
+
+3. Check Endpoints
+
+    kubectl get endpoints devops-kubernetes-api-service
+
+
+    You should now see pod IPs like:
+
+    NAME                            ENDPOINTS              AGE
+    devops-kubernetes-api-service   10.244.0.10:3000,...   1m
+
+
+4. Access it via Minikube
+
+    minikube service devops-kubernetes-api-service
+
+
+    It should now open your Node API in the browser successfully 🎉
+
+==================================================
+
+Debug
+-----
+
+(Optional) Debug if still unreachable
+
+If it still fails:
+
+kubectl describe service devops-kubernetes-api-service
+kubectl logs -l app=devops-kubernetes-api
+kubectl describe pod -l app=devops-kubernetes-api
+
+========================================================================
+
+
+# Kubernetes Deployment & Service Matching Report
+
+## 1. Deployment (`deployment.yaml`)
+
+| Field                                                 | Value in your YAML           | Purpose                                                                                                   |
+| ----------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `metadata.labels`                                     | `app: devops-kubernetes-api` | General label for Deployment; not directly used by Service, but useful for selection & management.        |
+| `spec.selector.matchLabels`                           | `app: devops-kubernetes-api` | **Defines which Pods belong to this Deployment**. **Immutable** after creation.                           |
+| `spec.template.metadata.labels`                       | `app: devops-kubernetes-api` | Labels applied to the Pods created by the Deployment. Must **exactly match** `spec.selector.matchLabels`. |
+| `spec.template.spec.containers[].ports.containerPort` | `3000`                       | The port that the container exposes internally.                                                           |
+
+**Important Notes:**
+
+* `spec.selector.matchLabels` **must exactly match** `spec.template.metadata.labels`. Otherwise, Deployment will fail.
+* Pod labels (`spec.template.metadata.labels`) are what the Service uses via its selector to route traffic.
+
+---
+
+## 2. Service (`service.yaml`)
+
+| Field                   | Value in your YAML                         | Purpose                                                                                                                |
+| ----------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `metadata.labels`       | `app: devops-kubernetes-api`               | Optional; useful for grouping/management.                                                                              |
+| `spec.selector`         | `app: devops-kubernetes-api`               | **Must match the Pod labels** (from Deployment’s `spec.template.metadata.labels`). This is how Service finds the Pods. |
+| `spec.ports.port`       | `3000`                                     | The port clients use to access the Service inside the cluster or via NodePort.                                         |
+| `spec.ports.targetPort` | `3000`                                     | The port on the Pod/container to forward traffic to (matches containerPort in Deployment).                             |
+| `spec.type`             | `NodePort` (or `ClusterIP`/`LoadBalancer`) | Determines how Service is exposed outside the cluster.                                                                 |
+
+**Important Notes:**
+
+* **Selector** must match **Pod labels** exactly, otherwise the Service will have no endpoints.
+* **targetPort** must match **containerPort** of the Deployment’s Pods.
+
+---
+
+## 3. Matching Checklist
+
+| Deployment Field                                       | Service Field      | Must Match?                                              |
+| ------------------------------------------------------ | ------------------ | -------------------------------------------------------- |
+| `spec.template.metadata.labels`                        | `spec.selector`    | ✅ Must be identical                                      |
+| `containers[].ports.containerPort`                     | `ports.targetPort` | ✅ Should match (or use a different value if intentional) |
+| Labels across Deployment & Service (`metadata.labels`) | Optional           | ⚪ Not required but recommended for consistency           |
+
+---
+
+### ✅ Quick Diagram of Flow
+
+```
+Deployment
+ └─ creates Pods with labels: app=devops-kubernetes-api
+      └─ containerPort: 3000
+
+Service
+ └─ selector: app=devops-kubernetes-api → selects the Pods above
+      └─ targetPort: 3000 → forwards traffic to container
+      └─ port: 3000 → exposed internally / NodePort externally
+```
+
+---
+
+### 🔑 Summary
+
+1. **Deployment selector labels = Pod template labels.**
+2. **Service selector = Pod labels.**
+3. **Service targetPort = containerPort.**
+4. **Optional:** Keep `metadata.labels` consistent for easier management.
+
+---
+
+If you want, I can also prepare a **ready-to-use visual checklist table** that you can print and use before every Kubernetes deployment to avoid these label/port mismatches — it’s super handy for Minikube or real cloud clusters.
+
+Do you want me to do that?
+
+
